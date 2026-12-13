@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="my" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Binance Spot Target Price & Profit Calculator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-void: #06080c;
+      --bg-card: rgba(17, 21, 30, 0.86);
+      --bg-field: rgba(255, 255, 255, 0.04);
+      --bg-field-hover: rgba(255, 255, 255, 0.065);
+      --border-hairline: rgba(255, 255, 255, 0.085);
+      --border-active: rgba(240, 185, 11, 0.65);
+      --text-main: #f4f6fa;
+      --text-dim: #94a3b8;
+      --text-faint: #64748b;
+      --gold: #f0b90b;
+      --gold-soft: rgba(240, 185, 11, 0.14);
+      --emerald: #00e68a;
+      --crimson: #ff4d6d;
+      --font-ui: "Inter", system-ui, -apple-system, sans-serif;
+      --font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      overflow-x: hidden;
+    }
+
+    body {
+      font-family: var(--font-ui);
+      background-color: var(--bg-void);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -12%, rgba(240, 185, 11, 0.16), transparent 68%),
+        radial-gradient(circle at 90% 90%, rgba(0, 230, 138, 0.07), transparent 45%),
+        radial-gradient(circle at 10% 80%, rgba(59, 130, 246, 0.07), transparent 45%);
+      color: var(--text-main);
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Main Glass Card Container */
+    .fintech-shell {
+      width: 100%;
+      max-width: 480px;
+      background: var(--bg-card);
+      backdrop-filter: blur(28px) saturate(165%);
+      -webkit-backdrop-filter: blur(28px) saturate(165%);
+      border: 1px solid var(--border-hairline);
+      border-radius: 24px;
+      padding: 20px;
+      box-shadow:
+        0 28px 64px -16px rgba(0, 0, 0, 0.78),
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+      position: relative;
+    }
+
+    @media (min-width: 480px) {
+      .fintech-shell {
+        padding: 24px;
+      }
+    }
+
+    .fintech-shell::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 24px;
+      right: 24px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(240, 185, 11, 0.7), transparent);
+      pointer-events: none;
+    }
+
+    /* Pulsing API Indicator */
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+      flex-shrink: 0;
+      animation: livePulse 2s ease-in-out infinite;
+    }
+
+    .live-dot.offline {
+      background: var(--gold);
+      box-shadow: 0 0 8px var(--gold);
+    }
+
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    /* Sliding Segmented Tabs */
+    .seg-tabs {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid var(--border-hairline);
+      border-radius: 14px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .seg-pill {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: calc(50% - 6px);
+      height: calc(100% - 8px);
+      background: linear-gradient(135deg, #f0b90b 0%, #dfa600 100%);
+      border-radius: 10px;
+      box-shadow: 0 4px 16px rgba(240, 185, 11, 0.28);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 0;
+    }
+
+    .seg-tabs[data-active="pnl"] .seg-pill {
+      transform: translateX(calc(100% + 4px));
+    }
+
+    .seg-btn {
+      position: relative;
+      z-index: 1;
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 10px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: color 0.2s ease;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .seg-btn.active {
+      color: #080a0f;
+    }
+
+    /* Clean Bento Field Cards */
+    .field-box {
+      background: var(--bg-field);
+      border: 1px solid var(--border-hairline);
+      border-radius: 14px;
+      padding: 11px 13px;
+      min-width: 0;
+      transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .field-box:hover {
+      background: var(--bg-field-hover);
+    }
+
+    .field-box:focus-within {
+      border-color: var(--border-active);
+      background: rgba(255, 255, 255, 0.055);
+      box-shadow: 0 0 0 3px rgba(240, 185, 11, 0.12);
+    }
+
+    .field-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .field-label {
+      font-size: 0.74rem;
+      font-weight: 500;
+      color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .unit-tag {
+      font-family: var(--font-code);
+      font-size: 0.66rem;
+      font-weight: 600;
+      color: var(--text-faint);
+      background: rgba(255, 255, 255, 0.05);
+      padding: 2px 6px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+
+    .unit-tag.gold {
+      color: var(--gold);
+      background: var(--gold-soft);
+    }
+
+    .unit-tag.green {
+      color: var(--emerald);
+      background: rgba(0, 230, 138, 0.12);
+    }
+
+    .field-input {
+      width: 100%;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      font-family: var(--font-code);
+      font-size: 1.05rem;
+      font-weight: 600;
+      line-height: 1.35;
+      outline: none;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .field-input::-webkit-outer-spin-button,
+    .field-input::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .field-input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    .mono {
+      font-family: var(--font-code);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Quick Fee Chips */
+    .chip-btn {
+      background: var(--bg-field);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-dim);
+      font-family: var(--font-code);
+      font-size: 0.72rem;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .chip-btn:hover, .chip-btn.active {
+      border-color: var(--gold);
+      color: var(--gold);
+      background: var(--gold-soft);
+    }
+
+    /* Output Card */
+    .output-card {
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.018) 100%);
+      border: 1px solid var(--border-hairline);
+      padding: 16px 18px;
+    }
+  </style>
+</head>
+<body>
+  <main class="fintech-shell space-y-4">
+    <!-- Header -->
+    <header class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#f0b90b] to-[#d99b00] text-[#080a0f] grid place-items-center shadow-[0_6px_18px_rgba(240,185,11,0.28)] shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2L7.5 6.5L9.2 8.2L12 5.4L14.8 8.2L16.5 6.5L12 2ZM4.5 9.5L2.8 11.2L4.5 12.9L6.2 11.2L4.5 9.5ZM19.5 9.5L17.8 11.2L19.5 12.9L21.2 11.2L19.5 9.5ZM12 8.5L8.5 12L12 15.5L15.5 12L12 8.5ZM7.5 17.5L12 22L16.5 17.5L14.8 15.8L12 18.6L9.2 15.8L7.5 17.5Z"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-bold tracking-tight text-[#f4f6fa] truncate">Spot Target Calculator</h1>
+          <p class="text-[11px] text-[#94a3b8] truncate">Fee-Adjusted Precision Engine</p>
+        </div>
+      </div>
+
+      <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.045] border border-white/[0.085] text-[11px] font-semibold text-[#f0b90b] shrink-0">
+        <span id="apiStatusDot" class="live-dot"></span>
+        <span id="apiStatusText">LIVE API</span>
+      </div>
+    </header>
+
+    <!-- Mode Tabs -->
+    <div class="seg-tabs" id="modeTabs" data-active="target">
+      <div class="seg-pill"></div>
+      <button type="button" class="seg-btn active" data-mode="target">Target Sell Price</button>
+      <button type="button" class="seg-btn" data-mode="pnl">Profit / PnL</button>
+    </div>
+
+    <!-- Market Coin Bar -->
+    <div class="flex items-center justify-between gap-2 bg-white/[0.035] border border-white/[0.085] rounded-2xl px-3 py-2.5">
+      <select id="pairSelect" aria-label="Select Coin Pair" class="bg-[#151923] border border-white/[0.1] text-[#f4f6fa] font-semibold text-xs sm:text-sm px-2.5 py-1.5 rounded-xl outline-none cursor-pointer focus:border-[#f0b90b] shrink-0">
+        <option value="BTCUSDT" data-symbol="BTC" data-fallback="95000">BTC / USDT</option>
+        <option value="ETHUSDT" data-symbol="ETH" data-fallback="3400">ETH / USDT</option>
+        <option value="SOLUSDT" data-symbol="SOL" data-fallback="210">SOL / USDT</option>
+        <option value="BNBUSDT" data-symbol="BNB" data-fallback="650">BNB / USDT</option>
+        <option value="XRPUSDT" data-symbol="XRP" data-fallback="2.45">XRP / USDT</option>
+        <option value="DOGEUSDT" data-symbol="DOGE" data-fallback="0.38">DOGE / USDT</option>
+      </select>
+
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="mono text-xs sm:text-sm font-semibold text-[#f4f6fa] truncate" id="livePriceDisplay">Fetching...</span>
+        <button type="button" id="applyLiveBtn" class="bg-[#f0b90b]/15 hover:bg-[#f0b90b] border border-[#f0b90b]/45 text-[#f0b90b] hover:text-[#080a0f] text-xs font-semibold px-2.5 py-1.5 rounded-xl transition active:scale-95 shrink-0">
+          Use Price
+        </button>
+      </div>
+    </div>
+
+    <!-- 2x2 Input Grid -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <div class="field-box">
+        <div class="field-top">
+          <label for="buyPrice" class="field-label">Buy Price (ဝယ်ဈေး)</label>
+          <span class="unit-tag">USDT</span>
+        </div>
+        <input type="number" id="buyPrice" class="field-input" value="95000" step="any" min="0" />
+      </div>
+
+      <div class="field-box">
+        <div class="field-top">
+          <label for="buyQty" class="field-label">Amount (ပမာဏ)</label>
+          <span id="coinUnitBadge" class="unit-tag gold">BTC</span>
+        </div>
+        <input type="number" id="buyQty" class="field-input" value="0.005" step="any" min="0" />
+      </div>
+
+      <div class="field-box">
+        <div class="field-top">
+          <label for="buyUsdt" class="field-label">Total Spent (သုံးငွေ)</label>
+          <span class="unit-tag">USDT</span>
+        </div>
+        <input type="number" id="buyUsdt" class="field-input" value="475" step="any" min="0" />
+      </div>
+
+      <div class="field-box">
+        <div class="field-top">
+          <label for="feePct" class="field-label">Trading Fee (တစ်ဖက်)</label>
+          <span class="unit-tag">%</span>
+        </div>
+        <input type="number" id="feePct" class="field-input" value="0.1" step="0.001" min="0" />
+      </div>
+    </div>
+
+    <!-- Quick Fee Chips -->
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <span class="text-[11px] text-[#64748b] mr-1">Fee Presets:</span>
+      <button type="button" class="chip-btn active" data-fee="0.1">0.1% Spot</button>
+      <button type="button" class="chip-btn" data-fee="0.075">0.075% BNB</button>
+      <button type="button" class="chip-btn" data-fee="0">0% Zero</button>
+    </div>
+
+    <!-- Mode Input: Target Profit vs Sell Price -->
+    <div id="targetInputs" class="field-box">
+      <div class="field-top">
+        <label for="targetProfit" class="field-label">Desired Net Profit (လိုချင်တဲ့ အသားတင်အမြတ်)</label>
+        <span class="unit-tag green">+USDT</span>
+      </div>
+      <input type="number" id="targetProfit" class="field-input" value="0.5" step="any" />
+    </div>
+
+    <div id="pnlInputs" class="field-box hidden">
+      <div class="field-top">
+        <label for="sellPriceInput" class="field-label">Sell Price (ရောင်းမယ့် ဈေး)</label>
+        <span class="unit-tag gold">USDT</span>
+      </div>
+      <input type="number" id="sellPriceInput" class="field-input" value="95500" step="any" min="0" />
+    </div>
+
+    <!-- Result Panel -->
+    <section class="output-card space-y-3.5">
+      <div class="flex items-center justify-between gap-3 pb-3.5 border-b border-white/[0.08]">
+        <div class="min-w-0">
+          <div class="text-xs text-[#94a3b8] mb-1" id="mainLabel">Required Sell Price</div>
+          <div class="mono text-xl sm:text-2xl font-bold tracking-tight text-[#00e68a] break-all" id="mainResult">-- USDT</div>
+        </div>
+
+        <button type="button" id="copyResultBtn" class="shrink-0 inline-flex items-center gap-1.5 bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] hover:border-[#f0b90b] text-[#f4f6fa] text-xs font-semibold px-3 py-2.5 rounded-xl transition active:scale-95">
+          <svg class="w-3.5 h-3.5 text-[#f0b90b]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+          </svg>
+          <span id="copyBtnText">Copy</span>
+        </button>
+      </div>
+
+      <!-- Breakdown Rows -->
+      <div class="space-y-2.5 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[#94a3b8]">Break-even Price (အရင်းကျေဈေး)</span>
+          <span class="mono font-semibold text-[#f0b90b] text-right" id="breakEvenVal">-- USDT</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[#94a3b8]">Net Received Coin (Buy Fee နှုတ်ပြီး)</span>
+          <span class="mono font-semibold text-[#f4f6fa] text-right" id="netCoinVal">-- BTC</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[#94a3b8]">Buy Fee (အဝယ် Fee)</span>
+          <span class="mono font-semibold text-[#f4f6fa] text-right" id="buyFeeVal">-- USDT</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[#94a3b8]">Est. Sell Fee (အရောင်း Fee)</span>
+          <span class="mono font-semibold text-[#f4f6fa] text-right" id="sellFeeVal">-- USDT</span>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.07]">
+          <span class="text-[#94a3b8]">Price Move Needed</span>
+          <span class="mono font-semibold text-[#00e68a] text-right" id="pctChangeVal">--%</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const els = {
+      apiStatusDot: document.getElementById("apiStatusDot"),
+      apiStatusText: document.getElementById("apiStatusText"),
+      modeTabs: document.getElementById("modeTabs"),
+      tabs: document.querySelectorAll(".seg-btn"),
+      pairSelect: document.getElementById("pairSelect"),
+      livePriceDisplay: document.getElementById("livePriceDisplay"),
+      applyLiveBtn: document.getElementById("applyLiveBtn"),
+      coinUnitBadge: document.getElementById("coinUnitBadge"),
+      buyPrice: document.getElementById("buyPrice"),
+      buyQty: document.getElementById("buyQty"),
+      buyUsdt: document.getElementById("buyUsdt"),
+      feePct: document.getElementById("feePct"),
+      feePills: document.querySelectorAll(".chip-btn"),
+      targetInputs: document.getElementById("targetInputs"),
+      pnlInputs: document.getElementById("pnlInputs"),
+      targetProfit: document.getElementById("targetProfit"),
+      sellPriceInput: document.getElementById("sellPriceInput"),
+      mainLabel: document.getElementById("mainLabel"),
+      mainResult: document.getElementById("mainResult"),
+      copyResultBtn: document.getElementById("copyResultBtn"),
+      copyBtnText: document.getElementById("copyBtnText"),
+      breakEvenVal: document.getElementById("breakEvenVal"),
+      netCoinVal: document.getElementById("netCoinVal"),
+      buyFeeVal: document.getElementById("buyFeeVal"),
+      sellFeeVal: document.getElementById("sellFeeVal"),
+      pctChangeVal: document.getElementById("pctChangeVal"),
+    };
+
+    let mode = "target";
+    let lastSynced = "qty";
+    let latestLivePrice = null;
+    let rawOutputNumber = "";
+
+    function getDecimals(price) {
+      if (price >= 1000) return 2;
+      if (price >= 1) return 4;
+      return 6;
+    }
+
+    function fmt(num, decimals = 2) {
+      if (!Number.isFinite(num)) return "--";
+      return num.toLocaleString("en-US", {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      });
+    }
+
+    function currentOption() {
+      return els.pairSelect.selectedOptions[0];
+    }
+
+    function currentSymbol() {
+      return currentOption().dataset.symbol || "BTC";
+    }
+
+    async function fetchLivePrice() {
+      const pair = els.pairSelect.value;
+      const fallback = parseFloat(currentOption().dataset.fallback) || 95000;
+      els.livePriceDisplay.textContent = "Loading...";
+
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${pair}`, {
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+
+        if (!res.ok) throw new Error("API error");
+        const data = await res.json();
+        const price = parseFloat(data.price);
+
+        if (Number.isFinite(price) && price > 0) {
+          latestLivePrice = price;
+          els.livePriceDisplay.textContent = `$${fmt(price, getDecimals(price))}`;
+          els.apiStatusDot.classList.remove("offline");
+          els.apiStatusText.textContent = "LIVE API";
+        } else {
+          throw new Error("Invalid price");
+        }
+      } catch {
+        latestLivePrice = fallback;
+        els.livePriceDisplay.textContent = `~$${fmt(fallback, getDecimals(fallback))}`;
+        els.apiStatusDot.classList.add("offline");
+        els.apiStatusText.textContent = "OFFLINE EST";
+      }
+    }
+
+    function syncAmounts(source) {
+      const p = parseFloat(els.buyPrice.value) || 0;
+      if (source === "qty") {
+        lastSynced = "qty";
+        const q = parseFloat(els.buyQty.value) || 0;
+        if (p > 0) els.buyUsdt.value = q > 0 ? +(p * q).toFixed(4) : "";
+      } else if (source === "usdt") {
+        lastSynced = "usdt";
+        const u = parseFloat(els.buyUsdt.value) || 0;
+        if (p > 0) els.buyQty.value = u > 0 ? +(u / p).toFixed(6) : "";
+      } else if (source === "price") {
+        if (lastSynced === "qty") {
+          const q = parseFloat(els.buyQty.value) || 0;
+          els.buyUsdt.value = p > 0 && q > 0 ? +(p * q).toFixed(4) : "";
+        } else {
+          const u = parseFloat(els.buyUsdt.value) || 0;
+          els.buyQty.value = p > 0 && u > 0 ? +(u / p).toFixed(6) : "";
+        }
+      }
+    }
+
+    function calculate() {
+      const symbol = currentSymbol();
+      const buyPrice = parseFloat(els.buyPrice.value) || 0;
+      const buyQty = parseFloat(els.buyQty.value) || 0;
+      const feeRate = (parseFloat(els.feePct.value) || 0) / 100;
+      const dec = getDecimals(buyPrice);
+
+      if (buyPrice <= 0 || buyQty <= 0 || feeRate >= 1) {
+        els.mainResult.textContent = "-- USDT";
+        els.breakEvenVal.textContent = "-- USDT";
+        els.netCoinVal.textContent = `-- ${symbol}`;
+        els.buyFeeVal.textContent = "-- USDT";
+        els.sellFeeVal.textContent = "-- USDT";
+        els.pctChangeVal.textContent = "--%";
+        rawOutputNumber = "";
+        return;
+      }
+
+      const totalSpent = buyPrice * buyQty;
+      const netCoin = buyQty * (1 - feeRate);
+      const buyFeeUsdt = totalSpent * feeRate;
+      const breakEvenPrice = totalSpent / (netCoin * (1 - feeRate));
+
+      els.breakEvenVal.textContent = `${fmt(breakEvenPrice, dec)} USDT`;
+      els.netCoinVal.textContent = `${netCoin.toFixed(6)} ${symbol}`;
+      els.buyFeeVal.textContent = `${fmt(buyFeeUsdt, 4)} USDT`;
+
+      if (mode === "target") {
+        const desiredProfit = parseFloat(els.targetProfit.value) || 0;
+        const targetSellPrice = (totalSpent + desiredProfit) / (netCoin * (1 - feeRate));
+        const sellFeeUsdt = targetSellPrice * netCoin * feeRate;
+        const pctChange = ((targetSellPrice - buyPrice) / buyPrice) * 100;
+
+        rawOutputNumber = targetSellPrice.toFixed(dec);
+        els.mainLabel.textContent = "Required Sell Price";
+        els.mainResult.style.color = "#00e68a";
+        els.mainResult.textContent = `${fmt(targetSellPrice, dec)} USDT`;
+        els.sellFeeVal.textContent = `${fmt(sellFeeUsdt, 4)} USDT`;
+        els.pctChangeVal.textContent = `${pctChange >= 0 ? "+" : ""}${pctChange.toFixed(2)}%`;
+        els.pctChangeVal.style.color = pctChange >= 0 ? "#00e68a" : "#ff4d6d";
+      } else {
+        const sellPrice = parseFloat(els.sellPriceInput.value) || 0;
+        const grossSellUsdt = sellPrice * netCoin;
+        const sellFeeUsdt = grossSellUsdt * feeRate;
+        const netProfit = (grossSellUsdt - sellFeeUsdt) - totalSpent;
+        const pctChange = ((sellPrice - buyPrice) / buyPrice) * 100;
+
+        rawOutputNumber = netProfit.toFixed(4);
+        els.mainLabel.textContent = "Net Profit / Loss";
+        els.mainResult.style.color = netProfit >= 0 ? "#00e68a" : "#ff4d6d";
+        els.mainResult.textContent = `${netProfit >= 0 ? "+" : ""}${fmt(netProfit, 4)} USDT`;
+        els.sellFeeVal.textContent = `${fmt(sellFeeUsdt, 4)} USDT`;
+        els.pctChangeVal.textContent = `${pctChange >= 0 ? "+" : ""}${pctChange.toFixed(2)}%`;
+        els.pctChangeVal.style.color = pctChange >= 0 ? "#00e68a" : "#ff4d6d";
+      }
+    }
+
+    els.pairSelect.addEventListener("change", () => {
+      els.coinUnitBadge.textContent = currentSymbol();
+      fetchLivePrice().then(() => {
+        if (latestLivePrice) {
+          els.buyPrice.value = latestLivePrice;
+          els.sellPriceInput.value = latestLivePrice;
+          syncAmounts("price");
+          calculate();
+        }
+      });
+    });
+
+    els.applyLiveBtn.addEventListener("click", () => {
+      if (latestLivePrice) {
+        els.buyPrice.value = latestLivePrice;
+        syncAmounts("price");
+        calculate();
+      }
+    });
+
+    els.buyPrice.addEventListener("input", () => { syncAmounts("price"); calculate(); });
+    els.buyQty.addEventListener("input", () => { syncAmounts("qty"); calculate(); });
+    els.buyUsdt.addEventListener("input", () => { syncAmounts("usdt"); calculate(); });
+    [els.feePct, els.targetProfit, els.sellPriceInput].forEach((el) => el.addEventListener("input", calculate));
+
+    els.tabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        els.tabs.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        mode = btn.dataset.mode;
+        els.modeTabs.dataset.active = mode;
+        els.targetInputs.classList.toggle("hidden", mode !== "target");
+        els.pnlInputs.classList.toggle("hidden", mode !== "pnl");
+        calculate();
+      });
+    });
+
+    els.feePills.forEach((pill) => {
+      pill.addEventListener("click", () => {
+        els.feePills.forEach((p) => p.classList.remove("active"));
+        pill.classList.add("active");
+        els.feePct.value = pill.dataset.fee;
+        calculate();
+      });
+    });
+
+    els.copyResultBtn.addEventListener("click", () => {
+      if (!rawOutputNumber) return;
+      const tempInput = document.createElement("input");
+      tempInput.value = rawOutputNumber;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand("copy");
+        els.copyBtnText.textContent = "Copied!";
+        setTimeout(() => { els.copyBtnText.textContent = "Copy"; }, 1400);
+      } catch (e) {}
+      document.body.removeChild(tempInput);
+    });
+
+    window.onload = function () {
+      fetchLivePrice();
+      setInterval(fetchLivePrice, 15000);
+      calculate();
+    };
+  </script>
+</body>
+</html>
